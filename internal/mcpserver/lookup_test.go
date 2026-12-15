@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -143,5 +144,54 @@ func TestCheckNumberHonoursAllowRecipients(t *testing.T) {
 	}
 	if len(fake.checkCalls) != 0 {
 		t.Errorf("WhatsApp was contacted: %v", fake.checkCalls)
+	}
+}
+
+func TestLookupBudget(t *testing.T) {
+	var b lookupBudget
+	now := time.Unix(1_700_000_000, 0)
+	for range 3 {
+		if err := b.spend(10, now); err != nil {
+			t.Fatalf("within the budget: %v", err)
+		}
+	}
+	now = now.Add(20 * time.Minute)
+	if err := b.spend(1, now); err == nil || !strings.Contains(err.Error(), "0 left, the limit resets in 40m") {
+		t.Errorf("over the budget: err = %v", err)
+	}
+	// A new window starts an hour after the first lookup. A refused call spent nothing.
+	now = now.Add(40 * time.Minute)
+	if err := b.spend(25, now); err != nil {
+		t.Errorf("new window: %v", err)
+	}
+	if err := b.spend(6, now); err == nil {
+		t.Error("a call that does not fit must be refused whole")
+	}
+	if err := b.spend(5, now); err != nil {
+		t.Errorf("a refused call must not spend: %v", err)
+	}
+}
+
+func TestCheckNumberBudget(t *testing.T) {
+	numbers := phoneNumbers(50)
+	run := func(opts Options) (refused, asked int) {
+		fake := &fakeWA{}
+		cs := connect(t, fake, storetest.New(t), opts)
+		for i := 0; i < len(numbers); i += checkNumberMax {
+			if res := call(t, cs, "check_number", map[string]any{"phones": numbers[i : i+checkNumberMax]}, nil); res.IsError {
+				refused++
+			}
+		}
+		for _, c := range fake.checkCalls {
+			asked += len(c)
+		}
+		return refused, asked
+	}
+	if refused, asked := run(Options{}); refused != 2 || asked != checkNumberBudget {
+		t.Errorf("no allowlist: %d calls refused, %d numbers reached WhatsApp; want 2 and %d", refused, asked, checkNumberBudget)
+	}
+	// The list is the limit: the budget does not apply.
+	if refused, asked := run(Options{AllowRecipients: numbers}); refused != 0 || asked != len(numbers) {
+		t.Errorf("allowlist: %d calls refused, %d numbers reached WhatsApp; want 0 and %d", refused, asked, len(numbers))
 	}
 }

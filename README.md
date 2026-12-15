@@ -304,7 +304,7 @@ claude mcp add --transport http whatsapp http://127.0.0.1:8080/mcp \
 | `fetch_older_messages` | ask your phone for older messages in a chat (up to 50 per call; the phone must be online) |
 | `get_media` | download a message's photo, video, voice note or document (images are shown to the client; up to 16 MB) |
 | `search_contacts` | address book lookup |
-| `check_number` | find out whether phone numbers are on WhatsApp, and get their JIDs (up to 10 per call; not for bulk lookups; with `-allow-recipients`, only allowed numbers can be looked up) |
+| `check_number` | find out whether phone numbers are on WhatsApp, and get their JIDs (up to 10 per call and 30 per hour; not for bulk lookups; with `-allow-recipients`, only allowed numbers can be looked up) |
 | `group_info` | a group's description, settings and members with names and admin roles |
 | `contact_info` | a contact's about text, business name and whether they have a profile picture |
 | `get_profile_picture` | a contact's or group's profile picture as an image (`preview` for the thumbnail) |

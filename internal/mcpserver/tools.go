@@ -19,6 +19,7 @@ type tools struct {
 	store     *store.Store
 	policy    *policy
 	mediaRoot *os.Root // nil unless -media-dir is set
+	lookups   lookupBudget
 }
 
 func registerTools(s *mcp.Server, t *tools) {
@@ -115,7 +116,7 @@ func registerTools(s *mcp.Server, t *tools) {
 	mcp.AddTool(s, &mcp.Tool{
 		Name: "check_number",
 		Description: "Find out whether phone numbers are on WhatsApp, and get the JID to pass to send_message. " +
-			"Give each number with its country code, as +31612345678 or 0031612345678; at most 10 per call. " +
+			"Give each number with its country code, as +31612345678 or 0031612345678; at most 10 per call and 30 per hour. " +
 			"Only look up numbers you mean to message: WhatsApp treats bulk or speculative lookups as " +
 			"enumeration and may ban the account.",
 		Annotations: readOnly,
