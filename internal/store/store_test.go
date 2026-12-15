@@ -130,6 +130,15 @@ func TestRenameChats(t *testing.T) {
 		if want := []string{"2@s.whatsapp.net=Bob", "1@s.whatsapp.net=Alice"}; !slices.Equal(got, want) {
 			t.Errorf("chats = %v, want %v (unknown JIDs must not create chats)", got, want)
 		}
+
+		// A contact without a name is passed as "": that must not erase a name.
+		changed, err = s.RenameChats(ctx, map[string]string{"1@s.whatsapp.net": ""})
+		must(t, err)
+		chats, err = s.ListChats(ctx, "1@s.whatsapp.net", store.IncludeArchived, 0)
+		must(t, err)
+		if changed != 0 || len(chats) != 1 || chats[0].Name != "Alice" {
+			t.Errorf("rename to an empty name: changed = %d, chats = %+v; want 0 and the name Alice kept", changed, chats)
+		}
 	})
 }
 
@@ -230,6 +239,15 @@ func TestMergeJIDs(t *testing.T) {
 		must(t, err)
 		if n != 0 {
 			t.Errorf("second merge = %d, want 0 (idempotent)", n)
+		}
+
+		// A chat mapped to itself is left alone: merging it would delete its messages.
+		n, err = s.MergeJIDs(ctx, map[string]string{pnA: pnA})
+		must(t, err)
+		msgs, err = s.ListMessages(ctx, pnA, time.Time{}, 0)
+		must(t, err)
+		if got, want := ids(msgs), []string{"a2", "a1", "dup"}; n != 0 || !slices.Equal(got, want) {
+			t.Errorf("self-merge = %d, messages %v; want 0 and %v", n, got, want)
 		}
 	})
 }
@@ -347,6 +365,19 @@ func TestListMessagesPaging(t *testing.T) {
 		if got, want := ids(page), []string{"m1"}; !slices.Equal(got, want) {
 			t.Errorf("second page = %v, want %v", got, want)
 		}
+
+		// No limit returns more than MaxLimit messages.
+		const big = "2@s.whatsapp.net"
+		many := make([]store.Message, store.MaxLimit+1)
+		for i := range many {
+			many[i] = msg(big, fmt.Sprintf("b%d", i), int64(1000+i), "x")
+		}
+		must(t, s.Save(ctx, nil, many))
+		page, err = s.ListMessages(ctx, big, time.Time{}, store.MaxLimit+1000)
+		must(t, err)
+		if len(page) != store.MaxLimit {
+			t.Errorf("limit above MaxLimit returned %d messages, want %d", len(page), store.MaxLimit)
+		}
 	})
 }
 
@@ -384,6 +415,13 @@ func TestListMessagesBeforeKeepsSameSecond(t *testing.T) {
 		must(t, err)
 		if got, want := ids(page), []string{"m2a", "m1"}; !slices.Equal(got, want) {
 			t.Errorf("page before deleted cursor = %v, want %v", got, want)
+		}
+
+		// A deleted message older than the cursor is not listed either.
+		page, err = s.ListMessagesBefore(ctx, chat, "m3", 5)
+		must(t, err)
+		if got, want := ids(page), []string{"m2a", "m1"}; !slices.Equal(got, want) {
+			t.Errorf("page across a deleted message = %v, want %v", got, want)
 		}
 	})
 }
