@@ -23,6 +23,7 @@ func TestParse(t *testing.T) {
 		{url: "sqlite://", wantErr: true},
 		{url: "mysql://localhost/wa", wantErr: true},
 		{url: "data/whatsapp.db", wantErr: true},
+		{url: "sqlite:/var/lib/wa.db", wantErr: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.url, func(t *testing.T) {
@@ -136,7 +137,11 @@ func TestOpenErrors(t *testing.T) {
 	tests := []struct {
 		name, url, want string
 	}{
-		{"no scheme", "data/whatsapp.db", "unsupported scheme"},
+		{"no scheme", "data/whatsapp.db", "want sqlite://<path>"},
+		{"sqlite without slashes", "sqlite:/var/lib/wa.db", "want sqlite://<path>"},
+		{"keyword postgres DSN", "host=db user=wa password=s3cret", "want sqlite://<path>"},
+		{"keyword postgres DSN with a URL value", "host=db password=s3cret sslrootcert=file:///ca.pem", "want sqlite://<path>"},
+		{"unknown scheme", "mysql://u:s3cret@localhost/wa", `unsupported scheme "mysql"`},
 		{"sqlite directory cannot be created", "sqlite://" + filepath.Join(notADir, "wa.db"), "create database directory"},
 		// Port 1 on loopback refuses at once, so this fails fast without a server.
 		{"postgres unreachable", "postgres://u:p@127.0.0.1:1/wa?sslmode=disable&connect_timeout=5", "open postgres database"},
@@ -150,6 +155,9 @@ func TestOpenErrors(t *testing.T) {
 			}
 			if !strings.Contains(err.Error(), tt.want) {
 				t.Errorf("Open(%q) = %v; want error containing %q", tt.url, err, tt.want)
+			}
+			if strings.Contains(err.Error(), "s3cret") {
+				t.Errorf("Open(%q) = %v; the error repeats the password", tt.url, err)
 			}
 		})
 	}

@@ -6,6 +6,7 @@ package db
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -70,7 +71,11 @@ func (d *DB) Close() error { return d.SQL.Close() }
 
 func parse(rawURL string) (dialect, dsn string, err error) {
 	// Not url.Parse: a SQLite path is a file name, where % and # are ordinary characters.
-	scheme, path, _ := strings.Cut(rawURL, "://")
+	scheme, path, ok := strings.Cut(rawURL, "://")
+	// Never echo the input here: a keyword/value Postgres DSN carries its password.
+	if !ok || strings.ContainsAny(scheme, "= ") {
+		return "", "", errors.New("database URL: want sqlite://<path> or a postgres:// URL")
+	}
 	switch scheme {
 	case "sqlite", "sqlite3":
 		if path == "" {
