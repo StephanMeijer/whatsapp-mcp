@@ -3,6 +3,7 @@
 package db
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -41,7 +42,7 @@ func TestParse(t *testing.T) {
 	}
 }
 
-func TestOpenSQLiteEnablesForeignKeys(t *testing.T) {
+func TestOpenSQLiteSettings(t *testing.T) {
 	d, err := Open("sqlite://" + filepath.Join(t.TempDir(), "nested", "wa.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -54,6 +55,41 @@ func TestOpenSQLiteEnablesForeignKeys(t *testing.T) {
 	}
 	if fk != 1 {
 		t.Errorf("foreign_keys = %d, want 1 (whatsmeow requires it)", fk)
+	}
+	var mode string
+	if err := d.SQL.QueryRow("PRAGMA journal_mode").Scan(&mode); err != nil {
+		t.Fatal(err)
+	}
+	if mode != "wal" {
+		t.Errorf("journal_mode = %q, want wal", mode)
+	}
+	var busy int
+	if err := d.SQL.QueryRow("PRAGMA busy_timeout").Scan(&busy); err != nil {
+		t.Fatal(err)
+	}
+	if busy != 10000 {
+		t.Errorf("busy_timeout = %d, want 10000", busy)
+	}
+
+	// A transaction takes the write lock when it begins, so a second writer
+	// is refused at once instead of failing later in the middle of its work.
+	ctx := context.Background()
+	tx, err := d.SQL.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	other, err := d.SQL.Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer other.Close()
+	if _, err := other.ExecContext(ctx, "PRAGMA busy_timeout=0"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := other.ExecContext(ctx, "BEGIN IMMEDIATE"); err == nil {
+		other.ExecContext(ctx, "ROLLBACK")
+		t.Error("a second writer began while a transaction was open; want the first BEGIN to hold the write lock")
 	}
 }
 
