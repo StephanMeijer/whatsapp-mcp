@@ -91,6 +91,9 @@ func TestInteractErrorsSendNothing(t *testing.T) {
 		{"send_message", map[string]any{"recipient": alice, "text": "x", "reply_to": "S1"}}, // other chat
 		{"react", map[string]any{"chat_jid": alice, "message_id": "UNKNOWN", "emoji": "👍"}},
 		{"react", map[string]any{"chat_jid": alice, "message_id": "A1", "emoji": "not an emoji"}},
+		{"react", map[string]any{"chat_jid": alice, "message_id": "A1", "emoji": "notanemoji"}},
+		{"react", map[string]any{"chat_jid": alice, "message_id": "A1", "emoji": "bit.ly/3xYz"}},
+		{"react", map[string]any{"chat_jid": alice, "message_id": "A1", "emoji": "BUY-NOW!!!"}},
 		{"react", map[string]any{"chat_jid": alice, "message_id": "A1", "emoji": strings.Repeat("x", 65)}},
 		{"react", map[string]any{"chat_jid": alice, "emoji": "👍"}},
 		{"mark_read", map[string]any{}},
@@ -144,5 +147,18 @@ func TestInteractRespectsAllowlist(t *testing.T) {
 	call(t, cs, "react", map[string]any{"chat_jid": alice, "message_id": "A1", "emoji": "👍"}, nil)
 	if len(fake.sent) != 1 {
 		t.Errorf("allowed react not sent: %v", fake.sent)
+	}
+}
+
+func TestIsEmoji(t *testing.T) {
+	for _, s := range []string{"👍", "👍🏽", "1️⃣", "#️⃣", "🇳🇱", "👨‍👩‍👧", "👩🏽‍❤️‍💋‍👨🏻", "ℹ️", "©️", "❤️"} {
+		if !isEmoji(s) {
+			t.Errorf("isEmoji(%q) = false, want true", s)
+		}
+	}
+	for _, s := range []string{"", "notanemoji", "bit.ly/3xYz", "123", "!!!", "👍 👍", "👍ok", "é", "好", "\xff\xfe", strings.Repeat("👍", 17)} {
+		if isEmoji(s) {
+			t.Errorf("isEmoji(%q) = true, want false", s)
+		}
 	}
 }

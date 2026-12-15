@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"go.mau.fi/whatsmeow/types"
@@ -32,7 +34,7 @@ type ReactOut struct {
 const maxEmojiLen = 64
 
 func (t *tools) react(ctx context.Context, _ *mcp.CallToolRequest, in ReactIn) (*mcp.CallToolResult, ReactOut, error) {
-	if len(in.Emoji) > maxEmojiLen || strings.ContainsAny(in.Emoji, " \t\n") {
+	if in.Emoji != "" && !isEmoji(in.Emoji) {
 		return nil, ReactOut{}, errors.New("emoji must be a single emoji (or empty to remove)")
 	}
 	chat, target, err := t.chatTarget(ctx, in.ChatJID, in.MessageID)
@@ -43,6 +45,23 @@ func (t *tools) react(ctx context.Context, _ *mcp.CallToolRequest, in ReactIn) (
 		return nil, ReactOut{}, err
 	}
 	return nil, ReactOut{ChatJID: chat.String(), MessageID: in.MessageID, Removed: in.Emoji == ""}, nil
+}
+
+// isEmoji reports whether s looks like one emoji: no letters or spaces, and at least one non-ASCII symbol.
+// shortcut: not a full emoji-sequence grammar, upgrade if a symbol-only string ever needs refusing.
+func isEmoji(s string) bool {
+	if len(s) > maxEmojiLen || !utf8.ValidString(s) {
+		return false
+	}
+	symbol := false
+	for _, r := range s {
+		// U+2139 is the one emoji (ℹ️) that Unicode classes as a letter.
+		if unicode.IsSpace(r) || (unicode.IsLetter(r) && r != 'ℹ') {
+			return false
+		}
+		symbol = symbol || r > 0xA8 // © is the first emoji code point
+	}
+	return symbol
 }
 
 // chatTarget resolves the chat and archived message a write tool acts on,
