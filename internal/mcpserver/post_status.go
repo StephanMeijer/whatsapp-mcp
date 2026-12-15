@@ -46,21 +46,9 @@ func (t *tools) postStatus(ctx context.Context, _ *mcp.CallToolRequest, in PostS
 	if kind != store.MediaImage && kind != store.MediaVideo {
 		return nil, Message{}, fmt.Errorf("kind: a status file is an image or a video, not %q", in.Kind)
 	}
-	var data []byte
-	var err error
-	switch {
-	case in.Data != "" && in.Path != "":
-		return nil, Message{}, errors.New("pass either data or path, not both")
-	case in.Path != "":
-		data, err = t.readMediaFile(in.Path)
-	default:
-		data, err = decodeBase64(in.Data)
-	}
+	data, err := t.loadFile(in.Data, in.Path)
 	if err != nil {
 		return nil, Message{}, err
-	}
-	if len(data) > wa.MaxMediaBytes {
-		return nil, Message{}, fmt.Errorf("file is over the %d MB limit", wa.MaxMediaBytes>>20)
 	}
 	m, err := t.wa.SendMedia(ctx, types.StatusBroadcastJID.String(), wa.OutgoingMedia{
 		Kind: kind, Data: data, MIMEType: in.MIMEType, Caption: in.Caption,

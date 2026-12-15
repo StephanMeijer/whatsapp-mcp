@@ -35,27 +35,13 @@ func (t *tools) sendMedia(ctx context.Context, _ *mcp.CallToolRequest, in SendMe
 	if err != nil {
 		return nil, Message{}, err
 	}
-	var data []byte
-	fileName := in.FileName
-	switch {
-	case in.Data != "" && in.Path != "":
-		return nil, Message{}, errors.New("pass either data or path, not both")
-	case in.Path != "":
-		if data, err = t.readMediaFile(in.Path); err != nil {
-			return nil, Message{}, err
-		}
-		if fileName == "" {
-			fileName = filepath.Base(in.Path)
-		}
-	case in.Data != "":
-		if data, err = decodeBase64(in.Data); err != nil {
-			return nil, Message{}, err
-		}
-	default:
-		return nil, Message{}, errors.New("the file is required: pass data (base64) or path")
+	data, err := t.loadFile(in.Data, in.Path)
+	if err != nil {
+		return nil, Message{}, err
 	}
-	if len(data) > wa.MaxMediaBytes {
-		return nil, Message{}, fmt.Errorf("file is over the %d MB limit", wa.MaxMediaBytes>>20)
+	fileName := in.FileName
+	if fileName == "" && in.Path != "" {
+		fileName = filepath.Base(in.Path)
 	}
 	m, err := t.wa.SendMedia(ctx, to.String(), wa.OutgoingMedia{
 		Kind: store.MediaKind(in.Kind), Data: data, MIMEType: in.MIMEType, Caption: in.Caption, FileName: fileName,
@@ -64,6 +50,29 @@ func (t *tools) sendMedia(ctx context.Context, _ *mcp.CallToolRequest, in SendMe
 		return nil, Message{}, err
 	}
 	return nil, t.toMessages(ctx, []store.Message{m})[0], nil
+}
+
+// loadFile returns the file a tool was given as base64 data or as a path in the media folder.
+func (t *tools) loadFile(data, path string) ([]byte, error) {
+	var file []byte
+	var err error
+	switch {
+	case data != "" && path != "":
+		return nil, errors.New("pass either data or path, not both")
+	case path != "":
+		file, err = t.readMediaFile(path)
+	case data != "":
+		file, err = decodeBase64(data)
+	default:
+		return nil, errors.New("the file is required: pass data (base64) or path")
+	}
+	if err != nil {
+		return nil, err
+	}
+	if len(file) > wa.MaxMediaBytes {
+		return nil, fmt.Errorf("file is over the %d MB limit", wa.MaxMediaBytes>>20)
+	}
+	return file, nil
 }
 
 // decodeBase64 accepts standard base64, padded or not.

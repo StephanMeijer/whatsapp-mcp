@@ -62,6 +62,12 @@ func TestPostStatus(t *testing.T) {
 	if res.IsError || len(fake.sent) != 1 || !strings.HasPrefix(fake.sent[0], "media status@broadcast image") {
 		t.Errorf("photo status = %q, sent %v", resultText(res), fake.sent)
 	}
+	// So does a photo named by its path in the media folder.
+	dir, _ := mediaDir(t)
+	res, fake = post(Options{MediaDir: dir}, map[string]any{"kind": "image", "path": "photo.jpg"})
+	if want := []string{`media status@broadcast image "" 10 bytes ""`}; res.IsError || !slices.Equal(fake.sent, want) || string(fake.lastMedia) != "jpeg bytes" {
+		t.Errorf("photo status by path = %q, sent %v, bytes %q", resultText(res), fake.sent, fake.lastMedia)
+	}
 
 	for name, args := range map[string]map[string]any{
 		"nothing":         {},
