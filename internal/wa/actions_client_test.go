@@ -164,6 +164,30 @@ func TestSendMedia(t *testing.T) {
 	}
 }
 
+// A media server that stops answering ends the call, it does not hang it.
+func TestMediaTransfersTimeOut(t *testing.T) {
+	old := mediaTimeout
+	mediaTimeout = 20 * time.Millisecond
+	t.Cleanup(func() { mediaTimeout = old })
+	ctx := context.Background()
+	c, fake, _, _ := newTestClient(t)
+	fake.stall = true
+
+	ref := mediaRef(&waE2E.Message{ImageMessage: &waE2E.ImageMessage{
+		DirectPath: proto.String("/v/img"), Mimetype: proto.String("image/jpeg"), FileLength: proto.Uint64(4),
+	}}, false)
+	if _, err := c.Media(ctx, store.Message{MessageID: "P1", MediaType: "image", MediaRef: ref}); !errors.Is(err, errMediaTimeout) {
+		t.Errorf("stalled download: err = %v, want %v", err, errMediaTimeout)
+	}
+	png := append([]byte("\x89PNG\r\n\x1a\n"), bytes.Repeat([]byte{0}, 64)...)
+	if _, err := c.SendMedia(ctx, alicePN.String(), OutgoingMedia{Kind: "image", Data: png}); !errors.Is(err, errMediaTimeout) {
+		t.Errorf("stalled upload: err = %v, want %v", err, errMediaTimeout)
+	}
+	if len(fake.sent) != 0 {
+		t.Errorf("%d messages sent after a stalled upload", len(fake.sent))
+	}
+}
+
 func TestMediaTypeFor(t *testing.T) {
 	for kind, want := range map[store.MediaKind]whatsmeow.MediaType{
 		store.MediaImage: whatsmeow.MediaImage, store.MediaVideo: whatsmeow.MediaVideo,

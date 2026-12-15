@@ -51,9 +51,9 @@ func (c *Client) SendMedia(ctx context.Context, recipient string, f OutgoingMedi
 		return store.Message{}, err
 	}
 
-	up, err := c.cli.Upload(ctx, f.Data, mediaTypeFor(f.Kind))
+	up, err := c.upload(ctx, f.Data, f.Kind)
 	if err != nil {
-		return store.Message{}, fmt.Errorf("upload: %w", err)
+		return store.Message{}, err
 	}
 	msg := buildMediaMessage(f.Kind, up, mime, f.Caption, f.FileName)
 	return c.sendAndArchive(ctx, to, msg, "media", "kind", f.Kind, "bytes", len(f.Data))
