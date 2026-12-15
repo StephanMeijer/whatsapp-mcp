@@ -19,6 +19,7 @@ func TestParse(t *testing.T) {
 		{url: "sqlite:///var/lib/wa.db", dialect: SQLite, dsn: "/var/lib/wa.db"},
 		{url: "postgres://u:p@localhost/wa", dialect: Postgres, dsn: "postgres://u:p@localhost/wa"},
 		{url: "postgresql://localhost/wa?sslmode=disable", dialect: Postgres, dsn: "postgresql://localhost/wa?sslmode=disable"},
+		{url: "sqlite://50%off/wa.db", dialect: SQLite, dsn: "50%off/wa.db"},
 		{url: "sqlite://", wantErr: true},
 		{url: "mysql://localhost/wa", wantErr: true},
 		{url: "data/whatsapp.db", wantErr: true},
@@ -93,6 +94,40 @@ func TestOpenSQLiteSettings(t *testing.T) {
 	}
 }
 
+// A directory or file name may hold characters that mean something in a URI.
+func TestOpenSQLitePathNames(t *testing.T) {
+	for _, name := range []string{"plain", "my dir", "a#b", "a?b", "a%20b", "50%off"} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), name, "wa.db")
+			d, err := Open("sqlite://" + path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer d.Close()
+			if _, err := d.SQL.Exec("CREATE TABLE t(x)"); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.Stat(path); err != nil {
+				t.Errorf("no database at the path asked for: %v", err)
+			}
+			var fk, busy int
+			var mode string
+			if err := d.SQL.QueryRow("PRAGMA foreign_keys").Scan(&fk); err != nil {
+				t.Fatal(err)
+			}
+			if err := d.SQL.QueryRow("PRAGMA journal_mode").Scan(&mode); err != nil {
+				t.Fatal(err)
+			}
+			if err := d.SQL.QueryRow("PRAGMA busy_timeout").Scan(&busy); err != nil {
+				t.Fatal(err)
+			}
+			if fk != 1 || mode != "wal" || busy != 10000 {
+				t.Errorf("foreign_keys=%d journal_mode=%s busy_timeout=%d, want 1 wal 10000", fk, mode, busy)
+			}
+		})
+	}
+}
+
 func TestOpenErrors(t *testing.T) {
 	notADir := filepath.Join(t.TempDir(), "file")
 	if err := os.WriteFile(notADir, nil, 0o600); err != nil {
@@ -101,7 +136,7 @@ func TestOpenErrors(t *testing.T) {
 	tests := []struct {
 		name, url, want string
 	}{
-		{"unparsable URL", "sqlite://%zz", "parse database URL"},
+		{"no scheme", "data/whatsapp.db", "unsupported scheme"},
 		{"sqlite directory cannot be created", "sqlite://" + filepath.Join(notADir, "wa.db"), "create database directory"},
 		// Port 1 on loopback refuses at once, so this fails fast without a server.
 		{"postgres unreachable", "postgres://u:p@127.0.0.1:1/wa?sslmode=disable&connect_timeout=5", "open postgres database"},
