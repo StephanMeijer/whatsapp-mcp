@@ -100,6 +100,7 @@ func (s *Store) Save(ctx context.Context, chats []Chat, msgs []Message) error {
 		existing.LastMessageAt = max(existing.LastMessageAt, c.LastMessageAt)
 	}
 	for _, c := range chats {
+		c.Name = stripNUL(c.Name)
 		upsert(c)
 	}
 	for _, m := range msgs {
@@ -130,6 +131,7 @@ func (s *Store) Save(ctx context.Context, chats []Chat, msgs []Message) error {
 			copy(rows, msgs)
 			for i := range rows {
 				rows[i].Seq = 0
+				rows[i].Text = stripNUL(rows[i].Text)
 			}
 			// An already archived message is left as it is, except that a
 			// replay may supply the media reference it was archived without.
@@ -153,6 +155,9 @@ func (s *Store) Save(ctx context.Context, chats []Chat, msgs []Message) error {
 	})
 }
 
+// stripNUL removes U+0000, which WhatsApp text may hold and a Postgres text column refuses.
+func stripNUL(s string) string { return strings.ReplaceAll(s, "\x00", "") }
+
 // RenameChats sets the names of chats that already exist, keyed by JID. Unknown
 // JIDs are ignored, so a whole address book can be passed without creating a
 // chat per contact. It returns the number of chats whose name changed.
@@ -160,6 +165,7 @@ func (s *Store) RenameChats(ctx context.Context, names map[string]string) (int64
 	var changed int64
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		for jid, name := range names {
+			name = stripNUL(name)
 			if name == "" {
 				continue
 			}
@@ -461,7 +467,7 @@ func (s *Store) ApplyEdit(ctx context.Context, chatJID, messageID, text string, 
 	res := s.db.WithContext(ctx).Model(&Message{}).
 		Where("chat_jid = ? AND message_id = ? AND deleted = ? AND edited_at < ?", chatJID, messageID, false, editedAt).
 		Updates(map[string]any{
-			"text":       text,
+			"text":       stripNUL(text),
 			"media_type": mediaType,
 			"media_ref":  gorm.Expr("CASE WHEN messages.media_type = '' THEN ? ELSE messages.media_ref END", ref),
 			"edited_at":  editedAt,
