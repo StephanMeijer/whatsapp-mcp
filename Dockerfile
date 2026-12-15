@@ -3,7 +3,7 @@
 # The build stage runs on the build platform and cross-compiles: the binary is
 # pure Go (CGO_ENABLED=0), so no emulation is needed for other platforms.
 # Keep the Go version here in step with mise.toml: bump both in the same PR.
-FROM --platform=$BUILDPLATFORM golang:1.27.3-alpine3.23@sha256:7fd63dd7c37f5ddaef15bd8fd3f3e4f90f0d50cd9cae255c7cf73887a494d8df AS build
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine3.24@sha256:73ccbb50bd7aee45389a12248d61e76f144a841429551fd6208201b535b09868 AS build
 
 WORKDIR /src
 
