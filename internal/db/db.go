@@ -6,8 +6,8 @@ package db
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -70,21 +70,22 @@ func Open(rawURL string) (*DB, error) {
 func (d *DB) Close() error { return d.SQL.Close() }
 
 func parse(rawURL string) (dialect, dsn string, err error) {
-	u, err := url.Parse(rawURL)
-	if err != nil {
-		return "", "", fmt.Errorf("parse database URL: %w", err)
+	// Not url.Parse: a SQLite path is a file name, where % and # are ordinary characters.
+	scheme, path, ok := strings.Cut(rawURL, "://")
+	// Never echo the input here: a keyword/value Postgres DSN carries its password.
+	if !ok || strings.ContainsAny(scheme, "= ") {
+		return "", "", errors.New("database URL: want sqlite://<path> or a postgres:// URL")
 	}
-	switch u.Scheme {
+	switch scheme {
 	case "sqlite", "sqlite3":
-		path := strings.TrimPrefix(rawURL, u.Scheme+"://")
-		if path == "" || path == rawURL {
+		if path == "" {
 			return "", "", fmt.Errorf("database URL %q: want sqlite://<path>", rawURL)
 		}
 		return SQLite, path, nil
 	case "postgres", "postgresql":
 		return Postgres, rawURL, nil
 	default:
-		return "", "", fmt.Errorf("database URL: unsupported scheme %q (want sqlite or postgres)", u.Scheme)
+		return "", "", fmt.Errorf("database URL: unsupported scheme %q (want sqlite or postgres)", scheme)
 	}
 }
 
@@ -92,7 +93,8 @@ func parse(rawURL string) (dialect, dsn string, err error) {
 // use from the event loop and HTTP handlers needs (WAL, busy timeout, and
 // write transactions that take the lock up front).
 func sqliteDSN(path string) string {
-	return "file:" + path +
+	// The path goes into a URI, where these three would end it or start an escape.
+	return "file:" + strings.NewReplacer("%", "%25", "?", "%3f", "#", "%23").Replace(path) +
 		"?_pragma=foreign_keys(1)" +
 		"&_pragma=journal_mode(WAL)" +
 		"&_pragma=busy_timeout(10000)" +
