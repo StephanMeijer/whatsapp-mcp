@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -35,6 +37,36 @@ func (t *tools) searchContacts(ctx context.Context, _ *mcp.CallToolRequest, in S
 
 // checkNumberMax caps a lookup: many numbers at once look like enumeration.
 const checkNumberMax = 10
+
+// checkNumberBudget caps lookups across calls: the per-call cap alone lets a
+// loop of calls enumerate numbers, which WhatsApp may ban the account for.
+const (
+	checkNumberBudget = 30
+	checkNumberWindow = time.Hour
+)
+
+// lookupBudget counts the numbers looked up in the current window. Its zero value is ready to use.
+type lookupBudget struct {
+	mu    sync.Mutex
+	start time.Time
+	spent int
+}
+
+// spend takes n lookups from the budget, or refuses all n and takes none.
+func (b *lookupBudget) spend(n int, now time.Time) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if now.Sub(b.start) >= checkNumberWindow {
+		b.start, b.spent = now, 0
+	}
+	if b.spent+n > checkNumberBudget {
+		wait := b.start.Add(checkNumberWindow).Sub(now).Round(time.Minute)
+		return fmt.Errorf("check_number is limited to %d numbers an hour, because WhatsApp may ban an account "+
+			"for bulk lookups: %d left, the limit resets in %s", checkNumberBudget, checkNumberBudget-b.spent, wait)
+	}
+	b.spent += n
+	return nil
+}
 
 type CheckNumberIn struct {
 	Phones []string `json:"phones" jsonschema:"numbers with a country code, such as +31612345678 or 0031612345678 (at most 10)"`
@@ -66,6 +98,12 @@ func (t *tools) checkNumber(ctx context.Context, _ *mcp.CallToolRequest, in Chec
 		}
 		if !slices.Contains(phones, n) {
 			phones = append(phones, n)
+		}
+	}
+	// An allowlist already bounds who can be looked up.
+	if !t.policy.hasAllowlist() {
+		if err := t.lookups.spend(len(phones), time.Now()); err != nil {
+			return nil, CheckNumberOut{}, err
 		}
 	}
 	checks, err := t.wa.CheckNumbers(ctx, phones)
