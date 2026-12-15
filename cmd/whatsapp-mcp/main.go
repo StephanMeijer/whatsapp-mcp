@@ -88,15 +88,7 @@ func run() error {
 		client.ExpireDisappearing(time.Hour)
 	}
 
-	mcpSrv, err := mcpserver.New(version, client, st, mcpserver.Options{
-		ReadOnly:        cfg.ReadOnly,
-		AllowRecipients: cfg.AllowRecipients,
-		Logger:          log,
-		MediaDir:        cfg.MediaDir,
-		GroupAdmin:      cfg.EnableGroupAdmin,
-		InviteLinks:     cfg.AllowInviteLinks,
-		AllowStatus:     cfg.AllowStatus,
-	})
+	mcpSrv, err := mcpserver.New(version, client, st, serverOptions(cfg, log))
 	if err != nil {
 		return err
 	}
@@ -141,6 +133,19 @@ func run() error {
 		return srv.Close()
 	}
 	return nil
+}
+
+// serverOptions carries the guardrail settings from the configuration to the MCP server.
+func serverOptions(cfg config.Config, log *slog.Logger) mcpserver.Options {
+	return mcpserver.Options{
+		ReadOnly:        cfg.ReadOnly,
+		AllowRecipients: cfg.AllowRecipients,
+		Logger:          log,
+		MediaDir:        cfg.MediaDir,
+		GroupAdmin:      cfg.EnableGroupAdmin,
+		InviteLinks:     cfg.AllowInviteLinks,
+		AllowStatus:     cfg.AllowStatus,
+	}
 }
 
 // routes serves health, the pairing code and MCP. With a public URL the
