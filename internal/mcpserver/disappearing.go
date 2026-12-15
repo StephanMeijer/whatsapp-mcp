@@ -51,14 +51,6 @@ func (t *tools) setDisappearingTimer(ctx context.Context, _ *mcp.CallToolRequest
 		return nil, Chat{}, err
 	}
 	secs := int64(timer / time.Second)
-	if err := t.store.SetChatFlags(ctx, chat.String(), store.ChatFlags{DisappearingSeconds: &secs}); err != nil {
-		return nil, Chat{}, err
-	}
-	chats, err := t.store.ChatsByJID(ctx, []string{chat.String()})
-	if err != nil {
-		return nil, Chat{}, err
-	}
-	c := chats[chat.String()]
-	c.JID = chat.String()
-	return nil, toChat(c), nil
+	out, err := t.recordChatFlags(ctx, chat, store.ChatFlags{DisappearingSeconds: &secs})
+	return nil, out, err
 }
