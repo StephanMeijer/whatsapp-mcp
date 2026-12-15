@@ -102,6 +102,49 @@ func TestSaveIsIdempotentAndMergesChats(t *testing.T) {
 	})
 }
 
+// A NUL byte in text from WhatsApp is dropped, not a reason to lose the
+// message: Postgres refuses it, and with it every row saved in the same call.
+func TestNULIsStripped(t *testing.T) {
+	eachDialect(t, func(t *testing.T, s *store.Store) {
+		ctx := context.Background()
+		const chat = "1@s.whatsapp.net"
+		must(t, s.Save(ctx, []store.Chat{{JID: chat, Name: "Al\x00ice"}}, []store.Message{
+			msg(chat, "m1", 100, "he\x00llo"), msg(chat, "m2", 200, "plain"),
+		}))
+		name := func() string {
+			t.Helper()
+			chats, err := s.ChatsByJID(ctx, []string{chat})
+			must(t, err)
+			return chats[chat].Name
+		}
+		text := func() string {
+			t.Helper()
+			m, err := s.MessageByID(ctx, chat, "m1")
+			must(t, err)
+			return m.Text
+		}
+		msgs, err := s.ListMessages(ctx, chat, time.Time{}, 0)
+		must(t, err)
+		if got, want := ids(msgs), []string{"m2", "m1"}; !slices.Equal(got, want) {
+			t.Errorf("archived = %v, want %v", got, want)
+		}
+		if name() != "Alice" || text() != "hello" {
+			t.Errorf("saved name %q, text %q; want Alice, hello", name(), text())
+		}
+
+		_, err = s.RenameChats(ctx, map[string]string{chat: "Bo\x00b"})
+		must(t, err)
+		if name() != "Bob" {
+			t.Errorf("renamed to %q, want Bob", name())
+		}
+		_, err = s.ApplyEdit(ctx, chat, "m1", "by\x00e", "", nil, 150)
+		must(t, err)
+		if text() != "bye" {
+			t.Errorf("edited to %q, want bye", text())
+		}
+	})
+}
+
 func TestRenameChats(t *testing.T) {
 	eachDialect(t, func(t *testing.T, s *store.Store) {
 		ctx := context.Background()
