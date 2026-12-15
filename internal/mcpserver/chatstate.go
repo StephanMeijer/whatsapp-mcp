@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"go.mau.fi/whatsmeow/types"
 
 	"github.com/StephanMeijer/whatsapp-mcp/internal/store"
 )
@@ -60,14 +61,20 @@ func (t *tools) setChatState(ctx context.Context, _ *mcp.CallToolRequest, in Set
 	if f.Archived != nil && *f.Archived {
 		f.Pinned = new(false) // WhatsApp unpins an archived chat
 	}
+	out, err := t.recordChatFlags(ctx, chat, f)
+	return nil, out, err
+}
+
+// recordChatFlags archives a chat setting WhatsApp accepted and returns the chat as archived.
+func (t *tools) recordChatFlags(ctx context.Context, chat types.JID, f store.ChatFlags) (Chat, error) {
 	if err := t.store.SetChatFlags(ctx, chat.String(), f); err != nil {
-		return nil, Chat{}, err
+		return Chat{}, err
 	}
 	chats, err := t.store.ChatsByJID(ctx, []string{chat.String()})
 	if err != nil {
-		return nil, Chat{}, err
+		return Chat{}, err
 	}
 	c := chats[chat.String()]
 	c.JID = chat.String()
-	return nil, toChat(c), nil
+	return toChat(c), nil
 }
