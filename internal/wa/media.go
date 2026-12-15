@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"time"
 
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/proto/waE2E"
@@ -23,6 +24,12 @@ const MaxMediaBytes = 16 << 20
 // mediaEncOverhead is the most bytes an encrypted upload adds to its
 // plaintext: AES-CBC padding plus whatsmeow's 10-byte MAC.
 const mediaEncOverhead = aes.BlockSize + 10
+
+// mediaTimeout bounds one transfer with WhatsApp's media servers, which
+// whatsmeow's HTTP client leaves unbounded. A variable so tests can shorten it.
+var mediaTimeout = 2 * time.Minute
+
+var errMediaTimeout = errors.New("WhatsApp's media server did not answer in time")
 
 var errTooLarge = fmt.Errorf("file is over the %d MB limit", MaxMediaBytes>>20)
 
@@ -92,7 +99,12 @@ func (c *Client) Media(ctx context.Context, m store.Message) (Media, error) {
 	}
 	defer os.Remove(f.Name())
 	defer f.Close()
+	ctx, cancel := context.WithTimeout(ctx, mediaTimeout)
+	defer cancel()
 	err = c.cli.DownloadToFile(ctx, sub, &cappedFile{File: f})
+	if errors.Is(err, context.DeadlineExceeded) {
+		return Media{}, errMediaTimeout
+	}
 	if mediaGone(err) {
 		return Media{}, errors.New("this media is no longer on WhatsApp's servers (they keep files for a limited time)")
 	}
@@ -115,6 +127,20 @@ func (c *Client) Media(ctx context.Context, m store.Message) (Media, error) {
 		return Media{}, fmt.Errorf("download media: %w", err)
 	}
 	return Media{Kind: m.MediaType, MIMEType: sub.GetMimetype(), FileName: fileName, Data: data}, nil
+}
+
+// upload sends a file to WhatsApp's media servers, within mediaTimeout.
+func (c *Client) upload(ctx context.Context, data []byte, kind store.MediaKind) (whatsmeow.UploadResponse, error) {
+	ctx, cancel := context.WithTimeout(ctx, mediaTimeout)
+	defer cancel()
+	up, err := c.cli.Upload(ctx, data, mediaTypeFor(kind))
+	if errors.Is(err, context.DeadlineExceeded) {
+		return up, errMediaTimeout
+	}
+	if err != nil {
+		return up, fmt.Errorf("upload: %w", err)
+	}
+	return up, nil
 }
 
 // mediaGone reports whether a download failed because WhatsApp no longer

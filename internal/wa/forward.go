@@ -56,9 +56,9 @@ func (c *Client) Forward(ctx context.Context, recipient string, m store.Message)
 			caption = "" // the edited text fell back to the title or file name
 		}
 	}
-	up, err := c.cli.Upload(ctx, media.Data, mediaTypeFor(m.MediaType))
+	up, err := c.upload(ctx, media.Data, m.MediaType)
 	if err != nil {
-		return store.Message{}, fmt.Errorf("upload: %w", err)
+		return store.Message{}, err
 	}
 	msg := buildMediaMessage(m.MediaType, up, media.MIMEType, caption, media.FileName)
 	if src, ok := sub.(*waE2E.AudioMessage); ok {

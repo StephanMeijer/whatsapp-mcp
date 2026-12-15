@@ -149,6 +149,7 @@ type fakeWA struct {
 	uploadErr   error
 	download    []byte
 	downloadErr error
+	stall       bool                              // uploads and downloads hang until their context ends
 	decrypted   map[string]*waE2E.Message         // by target message ID; missing is an error
 	votes       map[string]*waE2E.PollVoteMessage // decrypted votes by vote message ID; missing is an error
 
@@ -260,14 +261,22 @@ func (f *fakeWA) SetDisappearingTimer(_ context.Context, chat types.JID, timer t
 	return f.timerErr
 }
 
-func (f *fakeWA) Upload(_ context.Context, _ []byte, kind whatsmeow.MediaType) (whatsmeow.UploadResponse, error) {
+func (f *fakeWA) Upload(ctx context.Context, _ []byte, kind whatsmeow.MediaType) (whatsmeow.UploadResponse, error) {
+	if f.stall {
+		<-ctx.Done()
+		return whatsmeow.UploadResponse{}, ctx.Err()
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.uploads = append(f.uploads, kind)
 	return f.upload, f.uploadErr
 }
 
-func (f *fakeWA) DownloadToFile(_ context.Context, _ whatsmeow.DownloadableMessage, file whatsmeow.File) error {
+func (f *fakeWA) DownloadToFile(ctx context.Context, _ whatsmeow.DownloadableMessage, file whatsmeow.File) error {
+	if f.stall {
+		<-ctx.Done()
+		return ctx.Err()
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.downloadErr != nil {
