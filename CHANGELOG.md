@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.7.0](https://github.com/StephanMeijer/whatsapp-mcp/compare/v0.6.1...v0.7.0) (2026-12-15)
+
+
+### Features
+
+* **compose:** run a released image pinned by WHATSAPP_MCP_VERSION ([a5e9098](https://github.com/StephanMeijer/whatsapp-mcp/commit/a5e909898bbb4d916d7b30dcdd365c4582d14916))
+
+
+### Bug Fixes
+
+* **db:** open SQLite paths containing ?, # or % where they point ([5d475be](https://github.com/StephanMeijer/whatsapp-mcp/commit/5d475beccbbbb37daebc1e750097756fb27954ee))
+* **db:** report an unwritable database directory by name and uid ([25aaea5](https://github.com/StephanMeijer/whatsapp-mcp/commit/25aaea5d39bb6f5b73dc9c2ab7bdecfe0fb5af6b))
+* **deps:** bump Go to 1.27.5 and golang.org/x/net to v0.65.0 ([2f5f030](https://github.com/StephanMeijer/whatsapp-mcp/commit/2f5f0302b113ef92280c6f8796035a3005d89a21))
+* **mcpserver:** accept phone numbers as chat_jid in read tools ([6602398](https://github.com/StephanMeijer/whatsapp-mcp/commit/66023984f70a18844c87ec4472a89790bd391b86))
+* **mcpserver:** limit check_number to 30 numbers an hour ([3f73073](https://github.com/StephanMeijer/whatsapp-mcp/commit/3f730737be2462ed93e9783547bdbc1a47f76e6e))
+* **mcpserver:** refuse text that is not an emoji in react ([8aeeb7c](https://github.com/StephanMeijer/whatsapp-mcp/commit/8aeeb7c376d43cf7e58a9c61ffbdc87982f1e714))
+* **store:** strip NUL bytes so Postgres archives the message ([d1ffe2f](https://github.com/StephanMeijer/whatsapp-mcp/commit/d1ffe2f61292337fa8850fa4d7bf5dedff4341ef))
+* **wa:** drop a bracketed trunk zero from phone numbers ([dd4080a](https://github.com/StephanMeijer/whatsapp-mcp/commit/dd4080ad3b5f5b73f39cff422bfde6a1fc112c86))
+* **wa:** give media downloads and uploads a two-minute deadline ([289ec8f](https://github.com/StephanMeijer/whatsapp-mcp/commit/289ec8f54f2362fe6ea73e544abd332919ae0e20))
+* **wa:** ignore edits and deletions from anyone but the author ([fa9707f](https://github.com/StephanMeijer/whatsapp-mcp/commit/fa9707f60fa736bb7cc76c3d546e101318985c4b))
+* **wa:** retry failed archive writes and finish them before shutdown ([76c55b1](https://github.com/StephanMeijer/whatsapp-mcp/commit/76c55b163a9edc5903a48a90c9ea5f96068ee95b))
+
 ## [0.6.1](https://github.com/StephanMeijer/whatsapp-mcp/compare/v0.6.0...v0.6.1) (2026-11-11)
 
 
